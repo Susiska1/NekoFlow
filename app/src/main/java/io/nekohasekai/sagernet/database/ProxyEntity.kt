@@ -71,6 +71,8 @@ data class ProxyEntity(
     var chainBean: ChainBean? = null,
     var nekoBean: NekoBean? = null,
     var configBean: ConfigBean? = null,
+    @ColumnInfo(defaultValue = "''") var remoteDns: String = "",
+    @ColumnInfo(defaultValue = "''") var directDns: String = "",
 ) : Serializable() {
 
     companion object {
@@ -119,7 +121,7 @@ data class ProxyEntity(
     }
 
     override fun serializeToBuffer(output: ByteBufferOutput) {
-        output.writeInt(0)
+        output.writeInt(1)
 
         output.writeLong(id)
         output.writeLong(groupId)
@@ -137,6 +139,8 @@ data class ProxyEntity(
         output.writeBytes(data)
 
         output.writeBoolean(dirty)
+        output.writeString(remoteDns)
+        output.writeString(directDns)
     }
 
     override fun deserializeFromBuffer(input: ByteBufferInput) {
@@ -155,6 +159,8 @@ data class ProxyEntity(
         putByteArray(input.readBytes(input.readVarInt(true)))
 
         dirty = input.readBoolean()
+        remoteDns = if (version >= 1) input.readString() else ""
+        directDns = if (version >= 1) input.readString() else ""
     }
 
 

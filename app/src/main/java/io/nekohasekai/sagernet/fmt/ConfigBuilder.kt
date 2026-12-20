@@ -128,16 +128,21 @@ fun buildConfig(
         if (forTest) mapOf() else SagerDatabase.proxyDao.getEntities(extraRules.mapNotNull { rule ->
             rule.outbound.takeIf { it > 0 && it != proxy.id }
         }.toHashSet().toList()).associateBy { it.id }
-    val buildSelector = !forTest && group?.isSelector == true && !forExport
+    // A selector changes only the outbound. Different DNS policies require a fresh core.
+    val selectorProfiles = if (!forTest && group?.isSelector == true && !forExport) {
+        SagerDatabase.proxyDao.getByGroup(group.id).takeIf { profiles ->
+            profiles.all { it.remoteDns == proxy.remoteDns && it.directDns == proxy.directDns } &&
+                ProfileDns.IMPORTED !in listOf(proxy.remoteDns, proxy.directDns)
+        }
+    } else null
+    val buildSelector = selectorProfiles != null
     val userDNSRuleList = mutableListOf<DNSRule_DefaultOptions>()
     val domainListDNSDirectForce = mutableListOf<String>()
     val bypassDNSBeans = hashSetOf<AbstractBean>()
     val isVPN = DataStore.serviceMode == Key.MODE_VPN
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
-    val remoteDns = DataStore.remoteDns.split("\n")
-        .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
-    val directDNS = DataStore.directDns.split("\n")
-        .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
+    val remoteDns = ProfileDns.resolve(proxy.remoteDns, DataStore.remoteDns, proxy)
+    val directDNS = ProfileDns.resolve(proxy.directDns, DataStore.directDns, proxy)
     val enableDnsRouting = DataStore.enableDnsRouting
     val useFakeDns = DataStore.enableFakeDns && !forTest
     val needSniff = DataStore.trafficSniffing > 0
@@ -461,8 +466,7 @@ fun buildConfig(
 
         // build outbounds
         if (buildSelector) {
-            val list = group.id.let { SagerDatabase.proxyDao.getByGroup(it) }
-            list.forEach {
+            selectorProfiles.forEach {
                 tagMap[it.id] = buildChain(it.id, it)
             }
             outbounds.add(0, Outbound_SelectorOptions().apply {
@@ -668,6 +672,9 @@ fun buildConfig(
             if (!forTest) dns.servers.add(DNSServerOptions().apply {
                 address = it ?: throw Exception("No remote DNS, check your settings!")
                 tag = "dns-remote"
+                if (proxy.remoteDns != ProfileDns.INHERIT) {
+                    detour = if (address == ProfileDns.SYSTEM) TAG_DIRECT else TAG_PROXY
+                }
                 address_resolver = "dns-direct"
                 strategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy(tag))
             })
@@ -748,7 +755,7 @@ fun buildConfig(
             proxy.id,
             trafficMap,
             tagMap,
-            if (buildSelector) group.id else -1L
+            if (buildSelector) proxy.groupId else -1L
         )
     }
 

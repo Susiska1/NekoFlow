@@ -491,4 +491,14 @@
 <string name="ws_path">Путь к WebSocket</string>
 <string name="xtls_flow">Flow (подпротокол VLESS)</string>
 <string name="yes">Да</string>
+    <string name="profile_dns">DNS профиля</string>
+    <string name="profile_dns_remote">Основной DNS (через профиль)</string>
+    <string name="profile_dns_direct">Прямой DNS и поиск адреса сервера</string>
+    <string name="profile_dns_global">Как в общих настройках</string>
+    <string name="profile_dns_system">Системный DNS (всегда напрямую)</string>
+    <string name="profile_dns_import">Из конфигурации · %1$s</string>
+    <string name="profile_dns_custom">Свой адрес</string>
+    <string name="profile_dns_address">Адрес DNS-сервера</string>
+    <string name="profile_dns_hint">Один IP-адрес или URL с префиксом udp://, tcp://, tls:// или https://</string>
+    <string name="profile_dns_invalid">Проверьте адрес DNS или выберите другой вариант.</string>
 </resources>

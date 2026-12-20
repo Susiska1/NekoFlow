@@ -72,10 +72,12 @@ object ProfileManager {
         }
     }
 
-    suspend fun createProfile(groupId: Long, bean: AbstractBean): ProxyEntity {
+    suspend fun createProfile(
+        groupId: Long, bean: AbstractBean, remoteDns: String = "", directDns: String = ""
+    ): ProxyEntity {
         bean.applyDefaultValues()
 
-        val profile = ProxyEntity(groupId = groupId).apply {
+        val profile = ProxyEntity(groupId = groupId, remoteDns = remoteDns, directDns = directDns).apply {
             id = 0
             putBean(bean)
             userOrder = SagerDatabase.proxyDao.nextOrder(groupId) ?: 1

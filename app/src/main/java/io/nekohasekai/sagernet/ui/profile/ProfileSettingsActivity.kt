@@ -37,6 +37,7 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.ProfileDns
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.widget.ListListener
@@ -89,9 +90,14 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
     val proxyEntity by lazy { SagerDatabase.proxyDao.getById(DataStore.editingId) }
     protected var isSubscription by Delegates.notNull<Boolean>()
+    protected open val profileDnsEnabled get() = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        val editingId = intent.getLongExtra(EXTRA_PROFILE_ID, 0L)
+        // The draft lives only in memory. After process death reload the persisted profile.
+        val restore = savedInstanceState != null && DataStore.profileCacheStore.getLong(Key.PROFILE_ID) == editingId
+        isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
+        super.onCreate(if (restore) savedInstanceState else null)
         setSupportActionBar(findViewById(R.id.toolbar))
         supportActionBar?.apply {
             setTitle(R.string.profile_config)
@@ -99,9 +105,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
         }
 
-        if (savedInstanceState == null) {
-            val editingId = intent.getLongExtra(EXTRA_PROFILE_ID, 0L)
-            isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
+        if (!restore || supportFragmentManager.findFragmentById(R.id.settings) == null) {
             DataStore.editingId = editingId
             runOnDefaultDispatcher {
                 if (editingId == 0L) {
@@ -118,6 +122,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                     (proxyEntity!!.requireBean() as T).init()
                 }
 
+                ProfileDnsPreferences.init(proxyEntity)
                 onMainDispatcher {
                     supportFragmentManager.beginTransaction()
                         .replace(R.id.settings, MyPreferenceFragmentCompat())
@@ -133,9 +138,26 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     open suspend fun saveAndExit() {
 
         val editingId = DataStore.editingId
+        val remote: String
+        val direct: String
+        if (profileDnsEnabled) {
+            try {
+                remote = ProfileDnsPreferences.read(ProfileDnsPreferences.REMOTE)
+                direct = ProfileDnsPreferences.read(ProfileDnsPreferences.DIRECT)
+                if (remote == ProfileDns.IMPORTED || direct == ProfileDns.IMPORTED) {
+                    require(ProfileDns.imported(proxyEntity) != null)
+                }
+            } catch (_: IllegalArgumentException) {
+                onMainDispatcher { Toast.makeText(app, R.string.profile_dns_invalid, Toast.LENGTH_LONG).show() }
+                return
+            }
+        } else {
+            remote = ProfileDns.INHERIT
+            direct = ProfileDns.INHERIT
+        }
         if (editingId == 0L) {
             val editingGroup = DataStore.editingGroup
-            ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })
+            ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() }, remote, direct)
         } else {
             if (proxyEntity == null) {
                 finish()
@@ -144,7 +166,11 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             if (proxyEntity!!.id == DataStore.selectedProxy) {
                 SagerNet.stopService()
             }
-            ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })
+            ProfileManager.updateProfile(proxyEntity!!.apply {
+                (requireBean() as T).serialize()
+                remoteDns = remote
+                directDns = direct
+            })
         }
         finish()
 
@@ -216,6 +242,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             try {
                 activity = (requireActivity() as ProfileSettingsActivity<*>).apply {
                     createPreferences(savedInstanceState, rootKey)
+                    ProfileDnsPreferences.add(this@MyPreferenceFragmentCompat, proxyEntity)
                 }
             } catch (e: Exception) {
                 Toast.makeText(
@@ -234,7 +261,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
             activity?.apply {
                 viewCreated(view, savedInstanceState)
-                DataStore.dirty = false
+                if (savedInstanceState == null) DataStore.dirty = false
                 DataStore.profileCacheStore.registerChangeListener(this)
             }
         }

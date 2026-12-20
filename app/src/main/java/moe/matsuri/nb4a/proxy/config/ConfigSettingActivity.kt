@@ -15,6 +15,7 @@ class ConfigSettingActivity :
     OnPreferenceDataStoreChangeListener {
 
     private val isOutboundOnlyKey = "isOutboundOnly"
+    override val profileDnsEnabled get() = DataStore.profileCacheStore.getBoolean(isOutboundOnlyKey, false)
 
     override fun createEntity() = ConfigBean()
 
@@ -27,7 +28,7 @@ class ConfigSettingActivity :
 
     override fun ConfigBean.serialize() {
         // CustomBean from input
-        type = if (DataStore.profileCacheStore.getBoolean(isOutboundOnlyKey, false)) 1 else 0
+        type = if (profileDnsEnabled) 1 else 0
         name = DataStore.profileName
         config = DataStore.serverConfig
     }
