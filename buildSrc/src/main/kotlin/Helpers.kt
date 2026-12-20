@@ -94,7 +94,6 @@ fun Project.setupCommon() {
                     }
                 }
                 getByName("debug") {
-                    applicationIdSuffix = "debug"
                     debuggable(true)
                     jniDebuggable(true)
                 }
@@ -134,7 +133,6 @@ fun Project.setupAppCommon() {
             val key = signingConfigs.findByName("release")
             if (key != null) {
                 getByName("release").signingConfig = key
-                getByName("debug").signingConfig = key
             }
         }
     }
@@ -197,10 +195,10 @@ fun Project.setupApp() {
                 outputFileName = if (isPreview) {
                     outputFileName.replace(
                         project.name,
-                        "NekoBox-" + requireMetadata().getProperty("PRE_VERSION_NAME")
+                        "NekoFlow-" + requireMetadata().getProperty("PRE_VERSION_NAME")
                     ).replace("-preview", "")
                 } else {
-                    outputFileName.replace(project.name, "NekoBox-$versionName")
+                    outputFileName.replace(project.name, "NekoFlow-$versionName")
                         .replace("-release", "")
                         .replace("-oss", "")
                 }

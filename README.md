@@ -1,4 +1,10 @@
-# NekoBox for Android
+# NekoFlow
+
+Android-клиент VPN и прокси на базе [NekoBox for Android](https://github.com/MatsuriDayo/NekoBoxForAndroid) 1.4.2. Проект в разработке. [План, сборка и журнал проверок](docs/NekoFlow.md).
+
+Ниже сохранено описание исходного проекта. Ссылки на загрузки и список протоколов относятся к NekoBox.
+
+## NekoBox for Android (upstream)
 
 [![API](https://img.shields.io/badge/API-21%2B-brightgreen.svg?style=flat)](https://android-arsenal.com/api?level=21)
 [![Releases](https://img.shields.io/github/v/release/MatsuriDayo/NekoBoxForAndroid)](https://github.com/MatsuriDayo/NekoBoxForAndroid/releases)
