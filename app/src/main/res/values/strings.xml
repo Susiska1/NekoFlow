@@ -173,8 +173,24 @@
         productive. If the server does not support it, you will not be able to access the Internet.</string>
     <string name="mux_concurrency">Mux Concurrent Connections</string>
     <string name="tcp_keep_alive_interval">TCP keep active packet delivery interval</string>
-    <string name="proxied_apps">Apps VPN mode</string>
-    <string name="proxied_apps_summary">Configure VPN mode for selected apps</string>
+    <string name="proxied_apps">Apps and VPN</string>
+    <string name="proxied_apps_summary">Choose apps inside the VPN and their outbound routes</string>
+    <string name="app_vpn_mode_included">In VPN</string>
+    <string name="app_vpn_mode_excluded">Excluded</string>
+    <string name="app_vpn_mode_summary_included">Checked apps use the VPN. Unchecked apps stay outside the VPN.</string>
+    <string name="app_vpn_mode_summary_excluded">Checked apps are excluded from the VPN. Unchecked apps use the VPN.</string>
+    <string name="app_route_title">Route for %s</string>
+    <string name="app_route_follow">Follow routing rules</string>
+    <string name="app_route_direct">Direct</string>
+    <string name="app_route_block">Block</string>
+    <string name="app_route_profile">Profile…</string>
+    <string name="app_route_profile_name">Profile: %s</string>
+    <string name="app_route_summary">Outbound: %s</string>
+    <string name="app_route_outside_vpn">Outside VPN</string>
+    <string name="app_route_outside_vpn_message">This app is excluded from the VPN. An outbound can only be selected for apps inside the VPN.</string>
+    <string name="app_route_name">Route: %s</string>
+    <string name="app_route_priority">Domain, IP and port rules run first. This outbound applies to the app\'s remaining traffic inside the VPN. Reconnect the VPN to apply changes.</string>
+    <string name="app_route_saved">Route updated. Reconnect the VPN to apply it.</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="search_apps">Search…</string>

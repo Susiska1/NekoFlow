@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.fmt
 import android.widget.Toast
 import io.nekohasekai.sagernet.*
 import io.nekohasekai.sagernet.bg.VpnService
+import io.nekohasekai.sagernet.database.AppRoutes
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_CONFIG
@@ -123,9 +124,13 @@ fun buildConfig(
         return list
     }
 
-    val extraRules = if (forTest) listOf() else SagerDatabase.rulesDao.enabledRules()
+    val enabledRules = if (forTest) listOf() else SagerDatabase.rulesDao.enabledRules()
+    // Ordinary rules (domains, CIDR, ports, protocols) must win over a
+    // per-app fallback outbound, regardless of when the app route was added.
+    val extraRules = enabledRules.filter { !AppRoutes.isDedicatedRule(it) }
+    val appRouteRules = enabledRules.filter { AppRoutes.isDedicatedRule(it) }
     val extraProxies =
-        if (forTest) mapOf() else SagerDatabase.proxyDao.getEntities(extraRules.mapNotNull { rule ->
+        if (forTest) mapOf() else SagerDatabase.proxyDao.getEntities(enabledRules.mapNotNull { rule ->
             rule.outbound.takeIf { it > 0 && it != proxy.id }
         }.toHashSet().toList()).associateBy { it.id }
     // A selector changes only the outbound. Different DNS policies require a fresh core.
@@ -483,8 +488,8 @@ fun buildConfig(
             tagMap[key] = buildChain(key, p)
         }
 
-        // apply user rules
-        for (rule in extraRules) {
+        // apply user rules, then per-app fallback outbounds
+        for (rule in extraRules + appRouteRules) {
             if (rule.packages.isNotEmpty()) {
                 PackageCache.awaitLoadSync()
             }

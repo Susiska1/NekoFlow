@@ -153,11 +153,23 @@ fun SingBoxOptions.Rule_DefaultOptions.checkEmpty(): Boolean {
     if (domain_regex?.isNotEmpty() == true) return false
     if (domain_keyword?.isNotEmpty() == true) return false
     if (user_id?.isNotEmpty() == true) return false
-    //
+    if (inbound?.isNotEmpty() == true) return false
+    if (ip_version != null) return false
+    if (network?.isNotEmpty() == true) return false
+    if (auth_user?.isNotEmpty() == true) return false
+    if (protocol?.isNotEmpty() == true) return false
+    if (source_ip_is_private == true) return false
+    if (ip_is_private == true) return false
+    if (source_ip_cidr?.isNotEmpty() == true) return false
+    if (source_port?.isNotEmpty() == true) return false
+    if (source_port_range?.isNotEmpty() == true) return false
     if (port?.isNotEmpty() == true) return false
     if (port_range?.isNotEmpty() == true) return false
-    if (source_ip_cidr?.isNotEmpty() == true) return false
-    //
+    if (process_name?.isNotEmpty() == true) return false
+    if (process_path?.isNotEmpty() == true) return false
+    if (package_name?.isNotEmpty() == true) return false
+    if (user?.isNotEmpty() == true) return false
+    if (!clash_mode.isNullOrBlank()) return false
     if (!_hack_custom_config.isNullOrBlank()) return false
     return true
 }

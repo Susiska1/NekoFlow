@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Filter
 import android.widget.Filterable
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.UiThread
 import androidx.core.util.contains
 import androidx.core.util.set
@@ -30,7 +31,10 @@ import com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.database.AppRoutes
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.LayoutAppsBinding
 import io.nekohasekai.sagernet.databinding.LayoutAppsItemBinding
 import io.nekohasekai.sagernet.ktx.Logs
@@ -52,6 +56,7 @@ class AppManagerActivity : ThemedActivity() {
         @SuppressLint("StaticFieldLeak")
         private var instance: AppManagerActivity? = null
         private const val SWITCH = "switch"
+        private const val ROUTE = "route"
 
         private val cachedApps
             get() = PackageCache.installedPackages.toMutableMap().apply {
@@ -77,6 +82,7 @@ class AppManagerActivity : ThemedActivity() {
 
         init {
             binding.root.setOnClickListener(this)
+            binding.route.setOnClickListener { showRouteDialog(item) }
         }
 
         fun bind(app: ProxiedApp) {
@@ -85,10 +91,15 @@ class AppManagerActivity : ThemedActivity() {
             binding.title.text = app.name
             binding.desc.text = "${app.packageName} (${app.uid})"
             binding.itemcheck.isChecked = isProxiedApp(app)
+            binding.route.text = appRouteText(app)
         }
 
         fun handlePayload(payloads: List<String>) {
-            if (payloads.contains(SWITCH)) binding.itemcheck.isChecked = isProxiedApp(item)
+            if (payloads.contains(SWITCH)) {
+                binding.itemcheck.isChecked = isProxiedApp(item)
+                binding.route.text = appRouteText(item)
+            }
+            if (payloads.contains(ROUTE)) binding.route.text = appRouteText(item)
         }
 
         override fun onClick(v: View?) {
@@ -104,6 +115,8 @@ class AppManagerActivity : ThemedActivity() {
         Filterable,
         FastScrollRecyclerView.SectionedAdapter {
         var filteredApps = apps
+        private val routeLabels = HashMap<String, String>()
+        val routeOutbounds = HashMap<String, Long>()
 
         suspend fun reload() {
             PackageCache.reload()
@@ -111,6 +124,40 @@ class AppManagerActivity : ThemedActivity() {
                 coroutineContext[Job]!!.ensureActive()
                 packageInfo.applicationInfo?.let { ProxiedApp(packageManager, it, packageName) }
             }.sortedWith(compareBy({ !isProxiedApp(it) }, { it.name.toString() }))
+            setRoutes(readRoutes())
+        }
+
+        suspend fun readRoutes(): Pair<Map<String, String>, Map<String, Long>> {
+            val labels = HashMap<String, String>()
+            val outbounds = HashMap<String, Long>()
+            val rules = SagerDatabase.rulesDao.allRules()
+            val profileNames = HashMap<Long, String>()
+            for (entry in apps) {
+                val rule = AppRoutes.findDedicatedRule(rules, entry.packageName) ?: continue
+                val outbound = rule.outbound
+                outbounds[entry.packageName] = outbound
+                labels[entry.packageName] = when (outbound) {
+                    0L -> app.getString(R.string.route_proxy)
+                    -1L -> app.getString(R.string.app_route_direct)
+                    -2L -> app.getString(R.string.app_route_block)
+                    else -> {
+                        val name = profileNames.getOrPut(outbound) {
+                            ProfileManager.getProfile(outbound)?.displayName() ?: "#$outbound"
+                        }
+                        app.getString(R.string.app_route_profile_name, name)
+                    }
+                }
+            }
+            return labels to outbounds
+        }
+
+        fun routeLabel(packageName: String): String? = routeLabels[packageName]
+
+        fun setRoutes(routes: Pair<Map<String, String>, Map<String, Long>>) {
+            routeLabels.clear()
+            routeLabels.putAll(routes.first)
+            routeOutbounds.clear()
+            routeOutbounds.putAll(routes.second)
         }
 
         override fun onBindViewHolder(holder: AppViewHolder, position: Int) =
@@ -164,6 +211,105 @@ class AppManagerActivity : ThemedActivity() {
     private var loader: Job? = null
     private var apps = emptyList<ProxiedApp>()
     private val appsAdapter = AppsAdapter()
+
+    private var pendingRouteApp: String? = null
+    private var pendingRouteName: String? = null
+
+    private val selectProfileForRoute = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val packageName = pendingRouteApp
+        val label = pendingRouteName
+        pendingRouteApp = null
+        pendingRouteName = null
+        val profileId = result.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0L) ?: 0L
+        if (result.resultCode == RESULT_OK && packageName != null && profileId > 0L) {
+            updateAppRoute(packageName, label ?: packageName, profileId)
+        }
+    }
+
+    private fun inVpn(app: ProxiedApp): Boolean =
+        if (DataStore.bypass) !isProxiedApp(app) else isProxiedApp(app)
+
+    private fun appRouteText(app: ProxiedApp): String {
+        if (!inVpn(app)) return getString(R.string.app_route_outside_vpn)
+        val label = appsAdapter.routeLabel(app.packageName) ?: getString(R.string.app_route_follow)
+        return getString(R.string.app_route_summary, label)
+    }
+
+    private fun updateModeSummary() {
+        binding.appModeSummary.setText(
+            if (DataStore.bypass) R.string.app_vpn_mode_summary_excluded
+            else R.string.app_vpn_mode_summary_included
+        )
+    }
+
+    private fun refreshRouteViews() {
+        appsAdapter.notifyItemRangeChanged(0, appsAdapter.itemCount, ROUTE)
+    }
+
+    private fun updateAppRoute(packageName: String, label: String, outbound: Long?) {
+        runOnDefaultDispatcher {
+            AppRoutes.setRoute(
+                packageName,
+                app.getString(R.string.app_route_name, label),
+                outbound,
+            )
+            val routes = appsAdapter.readRoutes()
+            onMainDispatcher {
+                appsAdapter.setRoutes(routes)
+                refreshRouteViews()
+                Snackbar.make(binding.list, R.string.app_route_saved, Snackbar.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showRouteDialog(target: ProxiedApp) {
+        if (!inVpn(target)) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.app_route_title, target.name))
+                .setMessage(R.string.app_route_outside_vpn_message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        val current = appsAdapter.routeOutbounds[target.packageName]
+        val checked = when (current) {
+            null -> 0
+            0L -> 1
+            -1L -> 2
+            -2L -> 3
+            else -> 4
+        }
+        val items = arrayOf(
+            getString(R.string.app_route_follow),
+            getString(R.string.route_proxy),
+            getString(R.string.app_route_direct),
+            getString(R.string.app_route_block),
+            getString(R.string.app_route_profile),
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.app_route_title, target.name))
+            .setMessage(R.string.app_route_priority)
+            .setSingleChoiceItems(items, checked) { dialog, which ->
+                dialog.dismiss()
+                when (which) {
+                    0 -> updateAppRoute(target.packageName, target.name.toString(), null)
+                    1 -> updateAppRoute(target.packageName, target.name.toString(), 0L)
+                    2 -> updateAppRoute(target.packageName, target.name.toString(), -1L)
+                    3 -> updateAppRoute(target.packageName, target.name.toString(), -2L)
+                    4 -> {
+                        pendingRouteApp = target.packageName
+                        pendingRouteName = target.name.toString()
+                        selectProfileForRoute.launch(
+                            Intent(this, ProfileSelectActivity::class.java)
+                        )
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 
     private fun initProxiedUids(str: String = DataStore.individual) {
         proxiedUids.clear()
@@ -220,6 +366,7 @@ class AppManagerActivity : ThemedActivity() {
         }
 
         binding.bypassGroup.check(if (DataStore.bypass) R.id.appProxyModeBypass else R.id.appProxyModeOn)
+        updateModeSummary()
         binding.bypassGroup.setOnCheckedChangeListener { _, checkedId ->
             when (checkedId) {
                 R.id.appProxyModeDisable -> {
@@ -227,8 +374,17 @@ class AppManagerActivity : ThemedActivity() {
                     finish()
                 }
 
-                R.id.appProxyModeOn -> DataStore.bypass = false
-                R.id.appProxyModeBypass -> DataStore.bypass = true
+                R.id.appProxyModeOn -> {
+                    DataStore.bypass = false
+                    updateModeSummary()
+                    refreshRouteViews()
+                }
+
+                R.id.appProxyModeBypass -> {
+                    DataStore.bypass = true
+                    updateModeSummary()
+                    refreshRouteViews()
+                }
             }
         }
         binding.autoSelectProxyApps.setOnClickListener { selectProxyApp() }

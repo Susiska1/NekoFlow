@@ -68,16 +68,25 @@
                                 android:id="@+id/appProxyModeOn"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/route_proxy" />
+                                android:text="@string/app_vpn_mode_included" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/appProxyModeBypass"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:checked="true"
-                                android:text="@string/bypass_apps" />
+                                android:text="@string/app_vpn_mode_excluded" />
 
                         </com.google.android.material.chip.ChipGroup>
+
+                        <TextView
+                            android:id="@+id/appModeSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:textColor="?android:attr/textColorSecondary"
+                            android:textSize="12sp"
+                            tools:text="Checked apps use the VPN. Unchecked apps stay outside the VPN." />
 
                         <LinearLayout
                             android:layout_width="wrap_content"
