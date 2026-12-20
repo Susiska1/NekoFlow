@@ -148,7 +148,7 @@ class ProfileEditorTest {
     @Test fun editImportedAwg() {
         val bean = WireGuardBean().apply {
             initializeDefaultValues()
-            awg = "Jc=2"
+            awg = "jc=2\ns3=5\ns4=9\nh1=100-199\ni1=<b 0x01><t>"
             allowedIPs = "0.0.0.0/0"
             keepalive = 25
             importedDns = "192.0.2.53"
@@ -157,6 +157,9 @@ class ProfileEditorTest {
         try {
             edit(WireGuardSettingsActivity::class.java, id) { editor ->
                 instrumentation.runOnMainSync {
+                    val awg = editor.child.findPreference<androidx.preference.Preference>("awg")!!
+                    assertEquals("AmneziaWG", awg.title)
+                    assertEquals(bean.awg, awg.summary)
                     editor.child.findPreference<ListPreference>("profileRemoteDns")!!.choose(ProfileDns.IMPORTED)
                     editor.child.findPreference<ListPreference>("profileDirectDns")!!.choose(ProfileDns.providers.keys.first())
                 }

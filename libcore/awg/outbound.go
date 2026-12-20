@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -77,20 +76,11 @@ func (o Options) ipc() (string, error) {
 	}
 	var b strings.Builder
 	fmt.Fprintln(&b, "private_key="+priv)
-	if len(o.Parameters) == 0 {
-		return "", errors.New("missing AmneziaWG parameters")
+	if err := ValidateParameters(o.Parameters); err != nil {
+		return "", err
 	}
 	for k, v := range o.Parameters {
-		switch k {
-		case "jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4":
-			n, err := strconv.ParseUint(v, 10, 32)
-			if err != nil || (k[0] != 'h' && n > 1280) || (k == "jc" && n > 128) {
-				return "", errors.New("invalid AmneziaWG parameter: " + k)
-			}
-			fmt.Fprintf(&b, "%s=%d\n", k, n)
-		default:
-			return "", errors.New("unsupported AmneziaWG parameter")
-		}
+		fmt.Fprintf(&b, "%s=%s\n", k, v)
 	}
 	fmt.Fprintln(&b, "public_key="+pub)
 	if o.PreSharedKey != "" {

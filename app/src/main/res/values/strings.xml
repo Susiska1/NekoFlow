@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">NekoFlow</string>
-    <string name="awg_invalid">Invalid or unsupported AmneziaWG parameters. Only AWG 1.0 with one peer is supported.</string>
+    <string name="awg_invalid">Invalid or unsupported WireGuard parameters. AmneziaWG 1.0, 1.5 and 2.0 require one peer. Check the header ranges and packet signatures.</string>
     <string name="app_name_long" translatable="false">NekoFlow for Android</string>
     <string name="app_desc">The universal proxy toolchain for Android, written in Kotlin.</string>
     <string name="project">Project</string>

@@ -50,7 +50,7 @@
             app:useSimpleSummaryProvider="true" />
         <Preference
             app:key="awg"
-            app:title="AmneziaWG 1.0"
+            app:title="AmneziaWG"
             app:selectable="false" />
     </PreferenceCategory>
 

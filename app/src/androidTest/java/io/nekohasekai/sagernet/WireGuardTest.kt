@@ -6,6 +6,7 @@ import com.esotericsoftware.kryo.io.ByteBufferOutput
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.fmt.wireguard.buildSingBoxOutboundWireguardBean
 import io.nekohasekai.sagernet.group.RawUpdater
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -39,14 +40,40 @@ class WireGuardTest {
         assertEquals(25, out.keepalive)
     }
 
+    @Test fun extendedProfiles() = runBlocking {
+        for (fields in listOf(
+            mapOf("I1" to "<b 0x01>", "I2" to "<r 10><rd 4><rc 3><t>"),
+            mapOf("S3" to "5", "S4" to "9", "H1" to "100-199", "H2" to "200-299",
+                "H3" to "300-399", "H4" to "400-4294967295", "I3" to "<t>",
+                "I4" to "<r 1280>", "I5" to "<b 0xAA> <rd 4>")
+        )) {
+            val text = profile(fields.entries.joinToString("\n") { "${it.key} = ${it.value}" })
+            val bean = RawUpdater.parseRaw(text, "sample.conf.txt")!!.single() as WireGuardBean
+            assertEquals("sample", bean.name)
+            val out = buildSingBoxOutboundWireguardBean(bean.clone())
+            assertEquals("amneziawg", out.type)
+            assertEquals(fields.mapKeys { it.key.lowercase() }, out.awg)
+        }
+    }
+
     @Test fun rejectsInvalidParameters() {
-        for (params in listOf("I1=<b 0x01>", "S3=5", "H1=4-10", "H2=4294967296", "Jc=-1",
+        for (params in listOf("I1=<b 0x0>", "I1=<r 1277><t>", "I2=<t>extra", "I6=<t>",
+            "S5=1", "H1=800-799", "H1=50-60\nH2=60-70", "Jc=2\nUnknownField=1",
+            "ContentPaddingAddition=1", "H1=4-10", "H2=4294967296", "Jc=-1", "S3=1\nS3=2",
             "Jc=1\nJmin=100\nJmax=10", "H1=77\nH2=77", "Jc=4\njc=5")) {
             assertThrows(params, IllegalStateException::class.java) { RawUpdater.parseWireGuard(profile(params)) }
+        }
+        for ((index, conf) in listOf(profile("S4=2") + "\n[Peer]\nEndpoint=localhost:80",
+            profile("S4=2") + "\nEndpoint=localhost:80", profile() + "\nI1=<t>",
+            profile() + "\n[Interface]\nI1=<t>").withIndex()) {
+            assertThrows("case $index", IllegalStateException::class.java) { RawUpdater.parseWireGuard(conf) }
         }
     }
 
     @Test fun standardAndLegacy() {
+        val second = profile().substringAfter("[Peer]").replace(":12345", ":12346")
+        val peers = RawUpdater.parseWireGuard(profile() + "\n[Peer]$second")
+        assertEquals(listOf(12345, 12346), peers.map { it.serverPort })
         val current = RawUpdater.parseWireGuard(profile()).single().clone()
         assertEquals("wireguard", buildSingBoxOutboundWireguardBean(current).type)
         val old = ByteBufferOutput(512).apply {

@@ -714,7 +714,11 @@ object RawUpdater : GroupUpdater() {
 
     fun parseWireGuard(conf: String): List<WireGuardBean> {
         val ini = try {
-            Ini(StringReader(conf.removePrefix("\uFEFF")))
+            Ini().apply {
+                // ini4j otherwise merges repeated peers before we can count them.
+                config = config.clone().apply { isMultiSection = true }
+                load(StringReader(conf.removePrefix("\uFEFF")))
+            }
         } catch (_: Exception) {
             error("Invalid WireGuard / AmneziaWG file")
         }
@@ -726,30 +730,30 @@ object RawUpdater : GroupUpdater() {
         bean.privateKey = iface["PrivateKey"] ?: error("Missing WireGuard PrivateKey")
         bean.mtu = iface["MTU"]?.toIntOrNull() ?: 1420
         bean.importedDns = iface.getAll("DNS").orEmpty().joinToString(",")
-        val awgField = Regex("(?i)j(c|min|max)|[hsic]\\d+|header_?protection_?key")
-        val params = linkedMapOf<String, Long>()
+        // Never silently import an unknown AWG extension as ordinary WireGuard.
+        val interfaceFields = setOf("Address", "PrivateKey", "DNS", "MTU", "ListenPort", "FwMark",
+            "Table", "PreUp", "PostUp", "PreDown", "PostDown", "SaveConfig", "Name")
+        val peerFields = setOf("PublicKey", "PresharedKey", "Endpoint", "AllowedIPs", "PersistentKeepalive", "Name")
+        val params = linkedMapOf<String, String>()
         fun invalid(): Nothing = error(app.getString(R.string.awg_invalid))
-        for (field in iface.keys.filter(awgField::matches)) {
+        if (ini.getAll("Interface").size != 1) invalid()
+        for (field in iface.keys - interfaceFields) {
             val key = field.lowercase()
-            val max = when (key) {
-                "jc" -> 128L
-                "jmin", "jmax", "s1", "s2" -> 1280L
-                "h1", "h2", "h3", "h4" -> 0xffffffffL
-                else -> invalid()
-            }
-            val value = iface[field]?.toLongOrNull()
-            if (value == null || value !in 0..max || iface.getAll(field).size != 1 || key in params) invalid()
+            val value = iface[field]?.trim()
+            if (value.isNullOrEmpty() || iface.getAll(field).size != 1 || key in params) invalid()
             params[key] = value
         }
         val peers = ini.getAll("Peer")
         if (peers.isNullOrEmpty()) error("Missing 'Peer' selections")
-        if (peers.any { peer -> peer.keys.any(awgField::matches) }) invalid()
+        if (peers.any { peer -> peer.keys.any { it !in peerFields } }) invalid()
         if (params.isNotEmpty()) {
-            if (peers.size != 1 || ini.getAll("Interface").size != 1) invalid()
-            if ((params["jmin"] ?: 0L) > (params["jmax"] ?: 0L)) invalid()
-            if ((1..4).map { params["h$it"] ?: it.toLong() }.distinct().size != 4) invalid()
+            if (peers.size != 1 || ini.keys.size != 2) invalid()
+            if (iface.getAll("PrivateKey").size != 1 || iface.getAll("MTU").orEmpty().size > 1) invalid()
+            val peer = peers.single()
+            if (peer.keys.any { it != "AllowedIPs" && peer.getAll(it).size != 1 }) invalid()
             if ((iface["MTU"] ?: "1420").toIntOrNull() !in 576..65535) invalid()
             if (!validPrefixes(bean.localAddress) || !validKey(bean.privateKey)) invalid()
+            if (!Libcore.validateAwgParameters(JSONObject(params).toString())) invalid()
             bean.awg = params.entries.joinToString("\n") { "${it.key}=${it.value}" }
         }
         val beans = mutableListOf<WireGuardBean>()

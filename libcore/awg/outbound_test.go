@@ -25,10 +25,25 @@ func TestIPC(t *testing.T) {
 	if err != nil || !strings.Contains(cfg, "h1=4294967295\n") || !strings.Contains(cfg, "persistent_keepalive_interval=25\n") {
 		t.Fatal("valid parameters rejected")
 	}
-	for _, params := range []map[string]string{nil, {"jc": "-1"}, {"s3": "1"}, {"h1": "1\nlisten_port=1"}, {"h1": "4294967296"}} {
+	o.Parameters = map[string]string{"h1": "100-200", "h2": "201-201", "s3": "5", "s4": "10", "i5": "<b 0xA0> <rd 3><rc 4><t><r 1268>"}
+	cfg, err = o.ipc()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range o.Parameters {
+		if !strings.Contains(cfg, k+"="+v+"\n") {
+			t.Errorf("lost %s", k)
+		}
+	}
+	for i, params := range []map[string]string{
+		nil, {"jc": "-1"}, {"s3": "1281"}, {"h1": "1\nlisten_port=1"}, {"h1": "4294967296"},
+		{"h1": "10-5"}, {"h1": "10-20", "h4": "20-30"}, {"h1": "1-2"}, {"jmin": "5", "jmax": "3"},
+		{"i6": "<t>"}, {"i1": "<t>\nlisten_port=1"}, {"i2": "<b 0x0>"}, {"i3": "<b 0xgg>"},
+		{"i4": "<r 1277><t>"}, {"i5": "<t>extra"}, {"i1": "<r -1>"}, {"i1": "<t 2>"}, {"i1": "<d>"},
+	} {
 		o.Parameters = params
 		if _, err := o.ipc(); err == nil {
-			t.Error("invalid parameters accepted")
+			t.Errorf("invalid parameters accepted at index %d", i)
 		}
 	}
 }
