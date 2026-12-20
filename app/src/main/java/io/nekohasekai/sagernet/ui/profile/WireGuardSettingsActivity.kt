@@ -24,6 +24,10 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     private val peerPreSharedKey = pbm.add(PreferenceBinding(Type.Text, "peerPreSharedKey"))
     private val mtu = pbm.add(PreferenceBinding(Type.TextToInt, "mtu"))
     private val reserved = pbm.add(PreferenceBinding(Type.Text, "reserved"))
+    private val awgParams = pbm.add(PreferenceBinding(Type.Text, "awg"))
+    private val allowedIPs = pbm.add(PreferenceBinding(Type.Text, "allowedIPs"))
+    private val keepalive = pbm.add(PreferenceBinding(Type.Int, "keepalive"))
+    private val importedDns = pbm.add(PreferenceBinding(Type.Text, "importedDns"))
 
     override fun WireGuardBean.init() {
         pbm.writeToCacheAll(this)
@@ -39,6 +43,10 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     ) {
         addPreferencesFromResource(R.xml.wireguard_preferences)
         pbm.setPreferenceFragment(this)
+        val isAwg = awgParams.readStringFromCache().isNotBlank()
+        reserved.preference.isVisible = !isAwg
+        awgParams.preference.isVisible = isAwg
+        awgParams.preference.summary = awgParams.readStringFromCache()
 
         (serverPort.preference as EditTextPreference)
             .setOnBindEditTextListener(EditTextPreferenceModifiers.Port)

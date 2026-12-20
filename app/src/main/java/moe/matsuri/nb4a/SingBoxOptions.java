@@ -3852,6 +3852,9 @@ public class SingBoxOptions {
     }
 
     public static class Outbound_WireGuardOptions extends Outbound {
+        public java.util.Map<String, String> awg;
+        public List<String> allowed_ips;
+        public Integer keepalive;
 
         // Generate note: nested type DialerOptions
         public String detour;

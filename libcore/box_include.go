@@ -2,6 +2,7 @@ package libcore
 
 import (
 	"context"
+	"libcore/awg"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/adapter/endpoint"
@@ -84,6 +85,7 @@ func nekoboxAndroidOutboundRegistry() *outbound.Registry {
 	hysteria2.RegisterOutbound(registry)
 
 	wireguard.RegisterOutbound(registry)
+	awg.Register(registry)
 
 	return registry
 }

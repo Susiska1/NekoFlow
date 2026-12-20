@@ -10,6 +10,7 @@ plugins {
 setupApp()
 
 android {
+    defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
     }
@@ -39,6 +40,8 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("junit:junit:4.13.2")
 
     implementation(fileTree("libs"))
 

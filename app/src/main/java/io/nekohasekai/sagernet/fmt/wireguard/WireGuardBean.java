@@ -18,6 +18,10 @@ public class WireGuardBean extends AbstractBean {
     public String peerPreSharedKey;
     public Integer mtu;
     public String reserved;
+    public String awg = "";
+    public String allowedIPs = "";
+    public int keepalive;
+    public String importedDns = "";
 
     @Override
     public void initializeDefaultValues() {
@@ -32,7 +36,7 @@ public class WireGuardBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(2);
+        output.writeInt(3);
         super.serialize(output);
         output.writeString(localAddress);
         output.writeString(privateKey);
@@ -40,6 +44,10 @@ public class WireGuardBean extends AbstractBean {
         output.writeString(peerPreSharedKey);
         output.writeInt(mtu);
         output.writeString(reserved);
+        output.writeString(awg);
+        output.writeString(allowedIPs);
+        output.writeInt(keepalive);
+        output.writeString(importedDns);
     }
 
     @Override
@@ -52,6 +60,12 @@ public class WireGuardBean extends AbstractBean {
         peerPreSharedKey = input.readString();
         mtu = input.readInt();
         reserved = input.readString();
+        if (version >= 3) {
+            awg = input.readString();
+            allowedIPs = input.readString();
+            keepalive = input.readInt();
+            importedDns = input.readString();
+        }
     }
 
     @Override

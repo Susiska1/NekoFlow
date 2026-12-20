@@ -204,7 +204,7 @@ class BaseService {
             if ((data.proxy?.config?.selectorGroupId ?: -1L) < 0) return false
             val ent = SagerDatabase.proxyDao.getById(DataStore.selectedProxy) ?: return false
             val tmpBox = ProxyInstance(ent)
-            tmpBox.buildConfigTmp()
+            tmpBox.buildConfig()
             if (tmpBox.lastSelectorGroupId == data.proxy?.lastSelectorGroupId) {
                 return true
             }

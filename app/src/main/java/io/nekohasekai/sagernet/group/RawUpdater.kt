@@ -677,15 +677,8 @@ object RawUpdater : GroupUpdater() {
                 Logs.w(e)
             }
         } else if (text.contains("[Interface]")) {
-            // wireguard
-            try {
-                proxies.addAll(parseWireGuard(text).map {
-                    if (fileName.isNotBlank()) it.name = fileName.removeSuffix(".conf")
-                    it
-                })
-                return proxies
-            } catch (e: Exception) {
-                Logs.w(e)
+            return parseWireGuard(text).onEach {
+                if (fileName.isNotBlank()) it.name = fileName.removeSuffix(".txt").removeSuffix(".conf")
             }
         }
 
@@ -720,16 +713,45 @@ object RawUpdater : GroupUpdater() {
     }
 
     fun parseWireGuard(conf: String): List<WireGuardBean> {
-        val ini = Ini(StringReader(conf))
+        val ini = try {
+            Ini(StringReader(conf.removePrefix("\uFEFF")))
+        } catch (_: Exception) {
+            error("Invalid WireGuard / AmneziaWG file")
+        }
         val iface = ini["Interface"] ?: error("Missing 'Interface' selection")
         val bean = WireGuardBean().applyDefaultValues()
         val localAddresses = iface.getAll("Address")
         if (localAddresses.isNullOrEmpty()) error("Empty address in 'Interface' selection")
         bean.localAddress = localAddresses.flatMap { it.split(",") }.joinToString("\n")
-        bean.privateKey = iface["PrivateKey"]
-        bean.mtu = iface["MTU"]?.toIntOrNull()
+        bean.privateKey = iface["PrivateKey"] ?: error("Missing WireGuard PrivateKey")
+        bean.mtu = iface["MTU"]?.toIntOrNull() ?: 1420
+        bean.importedDns = iface.getAll("DNS").orEmpty().joinToString(",")
+        val awgField = Regex("(?i)j(c|min|max)|[hsic]\\d+|header_?protection_?key")
+        val params = linkedMapOf<String, Long>()
+        fun invalid(): Nothing = error(app.getString(R.string.awg_invalid))
+        for (field in iface.keys.filter(awgField::matches)) {
+            val key = field.lowercase()
+            val max = when (key) {
+                "jc" -> 128L
+                "jmin", "jmax", "s1", "s2" -> 1280L
+                "h1", "h2", "h3", "h4" -> 0xffffffffL
+                else -> invalid()
+            }
+            val value = iface[field]?.toLongOrNull()
+            if (value == null || value !in 0..max || iface.getAll(field).size != 1 || key in params) invalid()
+            params[key] = value
+        }
         val peers = ini.getAll("Peer")
         if (peers.isNullOrEmpty()) error("Missing 'Peer' selections")
+        if (peers.any { peer -> peer.keys.any(awgField::matches) }) invalid()
+        if (params.isNotEmpty()) {
+            if (peers.size != 1 || ini.getAll("Interface").size != 1) invalid()
+            if ((params["jmin"] ?: 0L) > (params["jmax"] ?: 0L)) invalid()
+            if ((1..4).map { params["h$it"] ?: it.toLong() }.distinct().size != 4) invalid()
+            if ((iface["MTU"] ?: "1420").toIntOrNull() !in 576..65535) invalid()
+            if (!validPrefixes(bean.localAddress) || !validKey(bean.privateKey)) invalid()
+            bean.awg = params.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        }
         val beans = mutableListOf<WireGuardBean>()
         for (peer in peers) {
             val endpoint = peer["Endpoint"]
@@ -738,14 +760,33 @@ object RawUpdater : GroupUpdater() {
             }
 
             val peerBean = bean.clone()
-            peerBean.serverAddress = endpoint.substringBeforeLast(":")
+            peerBean.serverAddress = endpoint.substringBeforeLast(":").removeSurrounding("[", "]")
             peerBean.serverPort = endpoint.substringAfterLast(":").toIntOrNull() ?: continue
             peerBean.peerPublicKey = peer["PublicKey"] ?: continue
             peerBean.peerPreSharedKey = peer["PresharedKey"]
+            if (bean.awg.isNotBlank()) {
+                if (peerBean.serverAddress.isBlank() || peerBean.serverPort !in 1..65535 ||
+                    !validKey(peerBean.peerPublicKey) ||
+                    peerBean.peerPreSharedKey?.let { !validKey(it) } == true) invalid()
+                peerBean.allowedIPs = peer.getAll("AllowedIPs").orEmpty().joinToString(",")
+                if (!validPrefixes(peerBean.allowedIPs)) invalid()
+                peerBean.keepalive = (peer["PersistentKeepalive"] ?: "0").toIntOrNull()
+                    ?.takeIf { it in 0..65535 } ?: invalid()
+            }
             beans.add(peerBean.applyDefaultValues())
         }
+        if (beans.isEmpty() && params.isNotEmpty()) invalid()
         if (beans.isEmpty()) error("Empty available peer list")
         return beans
+    }
+
+    private fun validKey(value: String): Boolean = value.matches(Regex("[A-Za-z0-9+/]{43}="))
+
+    private fun validPrefixes(value: String): Boolean = value.split(',', '\n').all {
+        val prefix = it.trim()
+        val ip = prefix.substringBefore('/')
+        val bits = prefix.substringAfter('/', "").toIntOrNull() ?: return@all false
+        ip.isIpAddress() && bits in 0..(if (':' in ip) 128 else 32)
     }
 
     fun parseJSON(json: Any): List<AbstractBean> {

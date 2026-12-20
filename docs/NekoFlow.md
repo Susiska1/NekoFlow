@@ -1,6 +1,6 @@
 # NekoFlow — описание проекта и журнал разработки
 
-**Статус:** [форк NekoFlow](https://github.com/Susiska1/NekoFlow) собран. Первый сценарий с SOCKS5 пройден на Waydroid. Релизов пока нет.
+**Статус:** [форк NekoFlow](https://github.com/Susiska1/NekoFlow) собран. На Waydroid проверены SOCKS5 и AmneziaWG 1.0 с одним пиром. Релизов пока нет.
 
 NekoFlow — рабочее название Android-клиента VPN и прокси на базе [NekoBoxForAndroid](https://github.com/MatsuriDayo/NekoBoxForAndroid). Целевой репозиторий — `Susiska1/NekoFlow`, идентификатор приложения — `io.github.susiska1.nekoflow`. Задача: выбирать профиль и DNS, направлять приложения через разные выходы и видеть, куда и сколько данных они передают. Основной язык интерфейса — русский, второй — английский.
 
@@ -64,6 +64,16 @@ adb -s "$SERIAL" shell ls -l /dev/tun /dev/net/tun
 - `aapt dump badging`, `adb install`, `pm list packages`: на Waydroid установлены `moe.nb4a.debug` (исходная debug-сборка) и `io.github.susiska1.nekoflow` (NekoFlow), оба x86_64. `am start -W` и дерево интерфейса подтвердили запуск `MainActivity` и заголовок NekoFlow.
 - Импорт синтетического SOCKS5 через `ACTION_VIEW`, разрешение VPN через системный диалог. Локальный тестовый сервер подключён через `adb reverse`. При потере перенаправления соединение не работало; после восстановления `curl` из Waydroid без явного прокси получил `NekoFlow-OK` по IP и по имени, HTTPS к `example.com` вернул 200. Это проверка разрешения имени; путь каждого DNS-запроса предстоит проверить отдельно. Временный сервер остановлен.
 - `cmd statusbar click-tile` при закрытой шторке не дал подтверждённого отключения. После `expand-settings` и нажатия плитки `dumpsys connectivity` показал 0 сетей VPN, кнопка вернулась в `Connect`. ARM и физический телефон пока не проверялись.
+
+### 20 декабря 2026 · этап 3, часть 1 · база `90088e2`
+
+- По предоставленному для теста профилю проверена независимая от этапа 2 часть AWG 1.0. Для тестирования на одном ПК в копии в памяти заменялся только хост Endpoint: loopback для Go и шлюз хоста для Waydroid. Доступность исходного публичного Endpoint не проверялась.
+- `libcore/awg`, `box_include.go`, `go.mod`: отдельный выход `amneziawg` на [amneziawg-go/v3](https://github.com/amnezia-vpn/amneziawg-go) `v3.1.20261116`, Go ≥ 1.25.0. Лицензия включена в `assets/licenses/`. Используется userspace-стек sing-box, UDP через защищённый dialer без перезаписи заголовков. `ProxyInstance` и `TestInstance` больше не печатают полный конфиг и настройки плагинов.
+- `RawUpdater`, `fmt/wireguard`, `WireGuardSettingsActivity`: импорт `.conf` и `.conf.txt`, сохранение Jc/Jmin/Jmax, S1/S2, H1–H4, AllowedIPs, keepalive и DNS. Параметры AWG в редакторе доступны для просмотра. Лимиты клиента: Jc ≤ 128, Jmin/Jmax и S1/S2 ≤ 1280. DNS пока берётся из глобальных настроек. Формат WireGuardBean v3 читает v2, схема Room осталась v6. До записи тестового профиля через `VACUUM INTO` создана проверенная копия БД `noBackupFilesDir/before-awg-v6.db` внутри тестового приложения. При откате к v2 использовать исходную копию БД.
+- В `libcore`: `go test -tags=with_gvisor,with_wireguard -count=1 ./awg`. `TestIPC` прошёл. `TestPeer` запускается только с `NEKOFLOW_TEST_AWG` (путь к приватному JSON типа `awg.Options` вне проекта). При двух независимых запусках выхода получен HTTPS 200 через сервер.
+- `./run lib core`, `./gradlew --max-workers=3 :app:assembleOssDebug :app:assembleOssDebugAndroidTest` прошли. `WireGuardTest` на Waydroid: сначала воспроизведён приём Jmin > Jmax, затем все три теста прошли, включая клонирование, некорректные параметры и чтение v2 с обычным WireGuard. Обмен с реальным стандартным WireGuard-сервером пока не проверен.
+- Временный instrumentation-тест получил профиль по `adb reverse`, вызвал `parseRaw` и сохранил профиль через `ProfileManager`. После перезапуска и обновления APK данные сверены с повторным импортом, `TestInstance` успешно выполнил HTTPS-тесты. В двух сеансах Android VPN через плитку HTTPS по IP и имени вернул 200; после отключения `dumpsys connectivity` не показал подключённых VPN. Тестовый профиль удалён, прежний выбор восстановлен, временный тест и ADB-перенаправления удалены.
+- Остаются DNS профиля, тест редактирования, AWG 1.5/2.0 и ARM. Параметры новых версий (I1–I5, S3/S4, диапазоны H) отклоняются при импорте.
 
 ### Повторная сборка (Linux)
 

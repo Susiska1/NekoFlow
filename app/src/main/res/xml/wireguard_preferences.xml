@@ -48,6 +48,10 @@
             app:key="reserved"
             app:title="Reserved"
             app:useSimpleSummaryProvider="true" />
+        <Preference
+            app:key="awg"
+            app:title="AmneziaWG 1.0"
+            app:selectable="false" />
     </PreferenceCategory>
 
 </PreferenceScreen>

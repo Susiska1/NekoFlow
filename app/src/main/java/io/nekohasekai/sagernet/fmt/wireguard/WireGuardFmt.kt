@@ -36,6 +36,11 @@ fun buildSingBoxOutboundWireguardBean(bean: WireGuardBean): SingBoxOptions.Outbo
         peer_public_key = bean.peerPublicKey
         pre_shared_key = bean.peerPreSharedKey
         mtu = bean.mtu
-        if (bean.reserved.isNotBlank()) reserved = genReserved(bean.reserved)
+        if (bean.awg.isNotBlank()) {
+            type = "amneziawg"
+            awg = bean.awg.lines().associate { it.substringBefore('=') to it.substringAfter('=') }
+            allowed_ips = bean.allowedIPs.listByLineOrComma()
+            keepalive = bean.keepalive
+        } else if (bean.reserved.isNotBlank()) reserved = genReserved(bean.reserved)
     }
 }
